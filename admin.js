@@ -3,6 +3,7 @@ import { publishableKey } from "./site-config.js";
 const origin = "https://fmntnqsfqzziuysdpafn.supabase.co";
 const byId = id => document.getElementById(id);
 const login = byId("editor-login");
+const linkForm = byId("editor-link");
 const mfa = byId("editor-mfa");
 const panel = byId("editor-panel");
 const editor = byId("editor-content");
@@ -45,6 +46,8 @@ const longFields = new Set([
 ]);
 let session;
 let factor;
+let emailFlow;
+const authReturn = "https://leva-mim-acesso.chamaichamouchegou.workers.dev/auth/retorno";
 let revision;
 let draft;
 let busy = false;
@@ -88,6 +91,7 @@ function show(message, error = false) {
 
 function setStage(stage) {
   login.hidden = stage !== "login";
+  linkForm.hidden = stage !== "link";
   mfa.hidden = stage !== "mfa";
   panel.hidden = stage !== "panel";
 }
@@ -95,6 +99,8 @@ function setStage(stage) {
 function logout() {
   session = null;
   factor = null;
+  emailFlow = null;
+  byId("editor-link-value").value = "";
   revision = null;
   draft = null;
   dirty = false;
@@ -143,16 +149,74 @@ login.addEventListener("submit", event => {
   byId("editor-password").value = "";
   act(async () => {
     session = (await request("/auth/v1/token?grant_type=password", { email, password })).access_token;
-    const user = await request("/auth/v1/user");
-    factor = user.factors?.find(item => item.factor_type === "totp" && item.status === "verified")?.id;
-    if (!factor || !/^[a-f0-9-]{36}$/i.test(factor)) {
-      logout();
-      throw new Error("A conta precisa de um autenticador TOTP já cadastrado no ADMIN PRO.");
-    }
-    setStage("mfa");
-    byId("editor-code").focus();
+    await prepareMfa();
   }, "Digite o código atual do autenticador.");
 });
+
+async function prepareMfa() {
+  const user = await request("/auth/v1/user");
+  factor = user.factors?.find(item => item.factor_type === "totp" && item.status === "verified")?.id;
+  if (!factor || !/^[a-f0-9-]{36}$/i.test(factor)) {
+    logout();
+    throw new Error("A conta precisa de um autenticador TOTP já cadastrado no ADMIN PRO.");
+  }
+  setStage("mfa");
+  byId("editor-code").focus();
+}
+
+function base64Url(bytes) {
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+byId("editor-email-link").addEventListener("click", () => {
+  const emailInput = byId("editor-email");
+  if (!emailInput.reportValidity()) return;
+  act(async () => {
+    const email = emailInput.value.trim();
+    const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+    await request("/auth/v1/otp?redirect_to=" + encodeURIComponent(authReturn), {
+      email, create_user: false, code_challenge: base64Url(new Uint8Array(digest)), code_challenge_method: "s256",
+    });
+    emailFlow = { email, verifier };
+    byId("editor-password").value = "";
+    setStage("link");
+    byId("editor-link-value").focus();
+  }, "Confira o e-mail e use o link mais recente.");
+});
+
+linkForm.addEventListener("submit", event => {
+  event.preventDefault();
+  if (busy || !emailFlow) return;
+  const value = byId("editor-link-value").value.trim();
+  byId("editor-link-value").value = "";
+  act(async () => {
+    if (/^\d{6}$/.test(value)) {
+      const verified = await request("/auth/v1/verify", { email: emailFlow.email, token: value, type: "email" });
+      session = verified.access_token;
+    } else {
+      let url;
+      try { url = new URL(value); } catch { throw new Error("Cole o endereço completo da página de retorno."); }
+      if (url.origin + url.pathname !== authReturn || url.username || url.password) {
+        throw new Error("O endereço de retorno deve ser o oficial do LEVA-MIM.");
+      }
+      const code = url.searchParams.get("code");
+      if (code) {
+        const verified = await request("/auth/v1/token?grant_type=pkce", {
+          auth_code: code, code_verifier: emailFlow.verifier,
+        });
+        session = verified.access_token;
+      } else {
+        session = new URLSearchParams(url.hash.slice(1)).get("access_token");
+      }
+    }
+    if (typeof session !== "string" || !session) throw new Error("O link não retornou a sessão. Solicite outro.");
+    emailFlow = null;
+    await prepareMfa();
+  }, "Digite o código atual do autenticador.");
+});
+
+byId("editor-link-cancel").addEventListener("click", () => { logout(); show(""); });
 
 mfa.addEventListener("submit", event => {
   event.preventDefault();
@@ -192,6 +256,32 @@ function field(labelText, { value = "", options, type = "text", max = 8000, onIn
   });
   label.append(input);
   return label;
+}
+
+function colorField(label, value, update) {
+  const box = html("div");
+  const color = field(label, {
+    value: /^#[0-9a-f]{6}$/i.test(value ?? "") ? value : "#352991",
+    type: "color",
+    onInput: next => {
+      update(next);
+      advanced.querySelector("input").value = next;
+    },
+  });
+  const advanced = html("details");
+  advanced.append(html("summary", "Hexadecimal e restauração"));
+  advanced.append(field("Código", { value, max: 7, onInput: next => {
+    update(next);
+    if (/^#[0-9a-f]{6}$/i.test(next)) color.querySelector("input").value = next;
+  }}));
+  advanced.append(button("Restaurar cor padrão", () => {
+    update("");
+    dirty = true;
+    advanced.querySelector("input").value = "";
+    color.querySelector("input").value = "#352991";
+  }));
+  box.append(color, advanced);
+  return box;
 }
 
 function uploadField(labelText, value, imagesOnly, onInput) {
@@ -242,10 +332,10 @@ function renderFields() {
       const update = next => { if (next) draft.fields[key] = next; else delete draft.fields[key]; };
       if (key === "logo" || key === "banner") {
         grid.append(uploadField(label, value, true, update));
+      } else if (key.endsWith("_color")) {
+        grid.append(colorField(label, value, update));
       } else {
-        const component = field(label, { value: value ?? "", type: longFields.has(key) ? "textarea" : "text", onInput: update });
-        if (key.endsWith("_color")) component.querySelector("input").placeholder = "#352991";
-        grid.append(component);
+        grid.append(field(label, { value: value ?? "", type: longFields.has(key) ? "textarea" : "text", onInput: update }));
       }
     }
     section.append(grid);

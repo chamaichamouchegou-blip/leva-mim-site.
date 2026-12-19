@@ -22,6 +22,15 @@
       <label for="editor-password">Senha</label>
       <input id="editor-password" type="password" autocomplete="current-password" required>
       <button type="submit" class="button editor-button">Continuar</button>
+      <button type="button" id="editor-email-link" class="button editor-light">Entrar por e-mail</button>
+    </form>
+    <form class="card editor-access" id="editor-link" hidden>
+      <h2>Link de acesso</h2>
+      <p>Abra o link recebido no e-mail e copie o endereço da página de retorno. Mantenha esta aba aberta.</p>
+      <label for="editor-link-value">Endereço de retorno ou código do e-mail</label>
+      <input id="editor-link-value" type="password" autocomplete="off" required>
+      <button type="submit" class="button editor-button">Confirmar o acesso</button>
+      <button type="button" id="editor-link-cancel" class="button editor-light">Voltar</button>
     </form>
     <form class="card editor-access" id="editor-mfa" hidden>
       <h2>Confirme o autenticador</h2>
