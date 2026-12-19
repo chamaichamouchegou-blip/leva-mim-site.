@@ -21,6 +21,7 @@
   let active = null;
   let activeSignature;
   let requesting = false;
+  let coverageFailed = false;
 
   function text(tag, value, className) {
     const node = document.createElement(tag);
@@ -90,8 +91,10 @@
       }
     }
     list.replaceChildren(...nodes);
-    status.textContent = visible ? visible.toLocaleString("pt-BR") + " municípios encontrados." : "Nenhum município encontrado.";
-    if (!active) status.textContent += " A disponibilidade ao vivo não pôde ser confirmada.";
+    status.textContent = visible === 1 ? "1 município encontrado."
+      : visible ? visible.toLocaleString("pt-BR") + " municípios encontrados." : "Nenhum município encontrado.";
+    if (!active) status.textContent += coverageFailed
+      ? " A disponibilidade ao vivo não pôde ser confirmada." : " Consultando disponibilidade.";
   }
 
   async function refresh() {
@@ -105,6 +108,7 @@
         typeof row.name === "string" && stateLabels.has(row.uf) && Array.isArray(row.categories))) {
         throw new Error("Cobertura inválida.");
       }
+      coverageFailed = false;
       const signature = JSON.stringify(data);
       if (signature !== activeSignature) {
         const hadData = active !== null;
@@ -113,7 +117,8 @@
         render(hadData);
       }
     } catch {
-      if (active !== null) {
+      if (active !== null || !coverageFailed) {
+        coverageFailed = true;
         active = null;
         activeSignature = undefined;
         render(true);
