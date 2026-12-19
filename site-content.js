@@ -81,6 +81,34 @@
     return node;
   }
 
+  function shareLinks(entry) {
+    const url = new URL("https://leva-mim-download.chamaichamouchegou.workers.dev/");
+    url.hash = "publicacao-" + entry.id;
+    const controls = element("div", null, "site-share");
+    const whatsapp = new URL("https://wa.me/");
+    whatsapp.searchParams.set("text", entry.title + " " + url.href);
+    controls.append(link("Compartilhar no WhatsApp", whatsapp.href));
+    const feedback = element("span");
+    feedback.setAttribute("role", "status");
+    const share = element("button", navigator.share ? "Compartilhar" : "Copiar link");
+    share.type = "button";
+    share.addEventListener("click", async () => {
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: entry.title, url: url.href });
+        } else {
+          await navigator.clipboard.writeText(url.href);
+          feedback.textContent = "Link copiado.";
+        }
+      } catch (error) {
+        if (error.name === "AbortError") return;
+        feedback.replaceChildren(link("Abrir link da publicação", url.href));
+      }
+    });
+    controls.append(share, feedback);
+    return controls;
+  }
+
   function paintColor(background, text, hex) {
     if (!/^#[0-9a-f]{6}$/i.test(hex ?? "")) return;
     const rgb = hex.slice(1).match(/../g).map((pair) => {
@@ -163,12 +191,15 @@
       } else if (Object.hasOwn(labels, entry.kind)) {
         const section = document.getElementById("publicacoes");
         if (section) {
-          document.getElementById("publicacoes-lista").append(card(entry, "article", "card"));
+          const post = card(entry, "article", "card");
+          post.id = "publicacao-" + entry.id;
+          post.append(shareLinks(entry));
+          document.getElementById("publicacoes-lista").append(post);
           section.hidden = false;
         }
       }
     }
-    if (/^#doc-[0-9a-f-]{36}$/.test(location.hash)) {
+    if (/^#(?:doc|publicacao)-[0-9a-f-]{36}$/.test(location.hash)) {
       document.getElementById(location.hash.slice(1))?.scrollIntoView();
     }
   }

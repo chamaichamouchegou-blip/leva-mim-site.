@@ -5,18 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="LEVA-MIM é uma plataforma brasileira de mobilidade urbana. Consulte as cidades atendidas, encontre os aplicativos oficiais e fale com o suporte.">
   <meta name="theme-color" content="#101a35">
-  <link rel="canonical" href="https://chamaichamouchegou-blip.github.io/leva-mim-site./">
+  <link rel="canonical" href="https://leva-mim-download.chamaichamouchegou.workers.dev/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="pt_BR">
   <meta property="og:title" content="LEVA-MIM | Mobilidade urbana brasileira">
   <meta property="og:description" content="Cobertura, aplicativos oficiais e atendimento para passageiros e motoristas.">
-  <meta property="og:url" content="https://chamaichamouchegou-blip.github.io/leva-mim-site./">
-  <meta property="og:image" content="https://chamaichamouchegou-blip.github.io/leva-mim-site./leva-mim-passageiro.png">
+  <meta property="og:url" content="https://leva-mim-download.chamaichamouchegou.workers.dev/">
+  <meta property="og:image" content="https://leva-mim-download.chamaichamouchegou.workers.dev/leva-mim-passageiro.png">
   <meta property="og:image:alt" content="Marca oficial do aplicativo LEVA-MIM Passageiro">
   <title>LEVA-MIM | Mobilidade urbana brasileira</title>
   <link rel="icon" href="leva-mim-passageiro.png" type="image/png">
   <link rel="stylesheet" href="site.css">
   <script defer src="downloads.js"></script>
+  <script defer src="coverage.js"></script>
   <script defer src="site-content.js"></script>
 </head>
 <body>
@@ -82,18 +83,18 @@
 
     <section class="section coverage" id="cobertura" aria-labelledby="cobertura-title">
       <div class="wrap">
-        <h2 id="cobertura-title">Cidades atendidas</h2>
-        <p id="coverage-status">Liberação comercial registrada em 19 de dezembro de 2026. Consulte no aplicativo a disponibilidade para seu endereço e horário.</p>
-        <div class="two-columns" id="coverage-cities">
-          <article class="card city">
-            <h3>Gravatal <span>SC</span></h3>
-            <p>Econômico · Normal · Prioridade · Moto</p>
-          </article>
-          <article class="card city">
-            <h3>Urussanga <span>SC</span></h3>
-            <p>Econômico · Normal · Prioridade · Moto</p>
-          </article>
+        <h2 id="cobertura-title">Municípios do Brasil</h2>
+        <p>Consulte os municípios disponíveis e acompanhe a expansão.</p>
+        <div class="coverage-filters" id="coverage-filters" hidden>
+          <label for="coverage-search">Pesquisar município
+            <input id="coverage-search" type="search" placeholder="Ex. Gravatal">
+          </label>
+          <label for="coverage-state">Estado
+            <select id="coverage-state"><option value="">Todos os estados</option></select>
+          </label>
         </div>
+        <p id="coverage-status" role="status">Carregando o catálogo de municípios…</p>
+        <div id="coverage-cities"></div>
       </div>
     </section>
 
@@ -152,6 +153,7 @@
     <div class="wrap footer-content">
       <div><a href="./" class="wordmark">LEVA-<span>MIM</span></a><p>LEVA-MIM INOVA SIMPLES (I.S.) · CNPJ 70.307.331/0001-54</p></div>
       <div><a id="privacidade" href="documentos.html#privacidade">Privacidade</a> · <a id="termos" href="documentos.html#passageiro">Termos de uso</a> · <a href="#contato">Contato</a><ul class="contact-links" id="site-social" hidden></ul></div>
+      <a href="admin.html">Área administrativa</a>
     </div>
   </footer>
 </body>

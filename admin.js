@@ -1,0 +1,353 @@
+import { publishableKey } from "./site-config.js";
+
+const origin = "https://fmntnqsfqzziuysdpafn.supabase.co";
+const byId = id => document.getElementById(id);
+const login = byId("editor-login");
+const mfa = byId("editor-mfa");
+const panel = byId("editor-panel");
+const editor = byId("editor-content");
+const status = byId("editor-status");
+const kinds = {
+  news: "Notícia", notice: "Comunicado", promotion: "Promoção", campaign: "Campanha",
+  document: "Documento", menu: "Menu",
+};
+const groups = [
+  ["Apresentação e identidade", {
+    brand_name: "Nome da marca", title: "Título da página", description: "Descrição da página",
+    hero_title: "Título principal", hero_text: "Texto de apresentação",
+    logo: "Logotipo", banner: "Banner", banner_alt: "Descrição do banner",
+    passenger_color: "Cor do Passageiro", driver_color: "Cor do Motorista", accent_color: "Cor dos destaques",
+  }],
+  ["Navegação e aplicativos", {
+    nav_apps: "Menu Aplicativos", nav_coverage: "Menu Cobertura", nav_drivers: "Menu Motoristas",
+    nav_contact: "Menu Contato", hero_apps: "Botão de aplicativos", hero_coverage: "Botão de cobertura",
+    downloads_title: "Título de aplicativos", passenger_title: "Título do Passageiro",
+    passenger_text: "Descrição do Passageiro", passenger_download: "Botão de download do Passageiro",
+    driver_title: "Título do Motorista", driver_text: "Descrição do Motorista",
+    driver_download: "Botão de download do Motorista",
+  }],
+  ["Cobertura, atendimento e contatos", {
+    coverage_title: "Título da cobertura", services_title: "Título de serviços", services_trips: "Corridas",
+    services_programs: "Programas", drivers_title: "Título da seção de motoristas",
+    drivers_text: "Texto para motoristas", driver_cta: "Botão para motoristas",
+    posts_title: "Título de publicações", contact_title: "Título de contato", partner_label: "Contato para parcerias",
+    company: "Identificação da empresa", whatsapp: "WhatsApp com DDI e DDD", email: "E-mail de contato",
+    instagram: "Instagram", facebook: "Facebook", youtube: "YouTube",
+  }],
+  ["Documentos públicos", {
+    documents_title: "Título de documentos", privacy: "Política de privacidade", passenger_terms: "Termos do Passageiro",
+    driver_terms: "Termos do Motorista", cancellation: "Política de cancelamento", safety: "Segurança",
+  }],
+];
+const longFields = new Set([
+  "description", "hero_text", "passenger_text", "driver_text", "services_trips", "services_programs",
+  "drivers_text", "privacy", "passenger_terms", "driver_terms", "cancellation", "safety",
+]);
+let session;
+let factor;
+let revision;
+let draft;
+let busy = false;
+let dirty = false;
+const html = (tag, value) => {
+  const node = document.createElement(tag);
+  if (value) node.textContent = value;
+  return node;
+};
+
+class HttpError extends Error {
+  constructor(code, path, details) {
+    super(details || "A solicitação não foi concluída.");
+    this.code = code;
+    this.path = path;
+  }
+}
+
+async function request(path, data, { binary = false } = {}) {
+  const headers = { apikey: publishableKey };
+  if (session) headers.Authorization = "Bearer " + session;
+  if (data !== undefined) headers["Content-Type"] = binary ? data.type : "application/json";
+  if (binary) headers["x-upsert"] = "false";
+  const response = await fetch(origin + path, {
+    method: data === undefined ? "GET" : "POST",
+    headers, body: data === undefined || binary ? data : JSON.stringify(data),
+    credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(25000),
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    const message = path.startsWith("/rest/") && ["40001", "22023"].includes(detail.code) ? detail.message : "";
+    throw new HttpError(response.status, path, message);
+  }
+  return response.json();
+}
+
+function show(message, error = false) {
+  status.textContent = message;
+  status.classList.toggle("editor-error", error);
+}
+
+function setStage(stage) {
+  login.hidden = stage !== "login";
+  mfa.hidden = stage !== "mfa";
+  panel.hidden = stage !== "panel";
+}
+
+function logout() {
+  session = null;
+  factor = null;
+  revision = null;
+  draft = null;
+  dirty = false;
+  byId("editor-password").value = "";
+  byId("editor-code").value = "";
+  byId("editor-fields").replaceChildren();
+  byId("editor-entries").replaceChildren();
+  byId("editor-history").replaceChildren();
+  setStage("login");
+}
+
+async function act(action, message) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll(".site-editor button").forEach(button => { button.disabled = true; });
+  try {
+    await action();
+    show(message);
+  } catch (error) {
+    if (error instanceof HttpError) {
+      if (error.path.includes("grant_type=password")) {
+        logout();
+        show("Não foi possível entrar. Confira o e-mail e a senha.", true);
+      } else if (error.path.includes("/factors/")) {
+        show("Não foi possível confirmar o código. Confira o autenticador e tente novamente.", true);
+      } else if ([401, 403].includes(error.code)) {
+        logout();
+        show("É necessária uma conta administrativa autorizada com MFA. Entre novamente.", true);
+      } else {
+        show(error.message, true);
+      }
+    } else {
+      show(error.message || "Não foi possível concluir. Tente novamente.", true);
+    }
+  } finally {
+    busy = false;
+    document.querySelectorAll(".site-editor button").forEach(button => { button.disabled = false; });
+  }
+}
+
+login.addEventListener("submit", event => {
+  event.preventDefault();
+  if (busy) return;
+  const email = byId("editor-email").value.trim();
+  const password = byId("editor-password").value;
+  byId("editor-password").value = "";
+  act(async () => {
+    session = (await request("/auth/v1/token?grant_type=password", { email, password })).access_token;
+    const user = await request("/auth/v1/user");
+    factor = user.factors?.find(item => item.factor_type === "totp" && item.status === "verified")?.id;
+    if (!factor || !/^[a-f0-9-]{36}$/i.test(factor)) {
+      logout();
+      throw new Error("A conta precisa de um autenticador TOTP já cadastrado no ADMIN PRO.");
+    }
+    setStage("mfa");
+    byId("editor-code").focus();
+  }, "Digite o código atual do autenticador.");
+});
+
+mfa.addEventListener("submit", event => {
+  event.preventDefault();
+  if (busy) return;
+  const code = byId("editor-code").value;
+  byId("editor-code").value = "";
+  act(async () => {
+    const path = "/auth/v1/factors/" + factor;
+    const { id } = await request(path + "/challenge", {});
+    session = (await request(path + "/verify", { challenge_id: id, code })).access_token;
+    await manage("read");
+    setStage("panel");
+  }, "Editor administrativo aberto.");
+});
+
+byId("editor-cancel").addEventListener("click", () => { logout(); show(""); });
+byId("editor-exit").addEventListener("click", () => { logout(); show("Sessão encerrada."); });
+byId("editor-reload").addEventListener("click", () => {
+  if (!dirty || confirm("Descartar as alterações locais e carregar a revisão mais recente?")) {
+    act(() => manage("read"), "Revisão atualizada.");
+  }
+});
+
+function field(labelText, { value = "", options, type = "text", max = 8000, onInput }) {
+  const label = html("label", labelText);
+  const input = html(options ? "select" : type === "textarea" ? "textarea" : "input");
+  if (options) {
+    for (const [key, title] of Object.entries(options)) input.add(new Option(title, key));
+  } else if (type !== "textarea") {
+    input.type = type;
+  }
+  input.value = value;
+  input.maxLength = max;
+  input.addEventListener("input", () => {
+    onInput(input.value);
+    dirty = true;
+  });
+  label.append(input);
+  return label;
+}
+
+function uploadField(labelText, value, imagesOnly, onInput) {
+  const box = field(labelText, { value, onInput, max: 41 });
+  const name = box.querySelector("input");
+  const picker = html("input");
+  picker.type = "file";
+  picker.accept = "image/png,image/jpeg,image/webp" + (imagesOnly ? "" : ",video/mp4");
+  picker.setAttribute("aria-label", "Enviar " + labelText.toLowerCase());
+  picker.addEventListener("change", () => {
+    const file = picker.files[0];
+    picker.value = "";
+    if (!file) return;
+    act(async () => {
+      const extensions = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "video/mp4": "mp4" };
+      const extension = extensions[file.type];
+      if (!extension || (imagesOnly && extension === "mp4") || !file.size || file.size > 15 * 1024 * 1024) {
+        throw new Error("Escolha um arquivo no formato indicado de até 15 MB.");
+      }
+      const path = crypto.randomUUID() + "." + extension;
+      await request("/storage/v1/object/leva-site-media/" + path, file, { binary: true });
+      name.value = path;
+      onInput(path);
+      dirty = true;
+    }, "Arquivo enviado. Salve o rascunho ou publique para associá-lo ao site.");
+  });
+  box.append(picker);
+  return box;
+}
+
+function button(label, action, classes = "button editor-light") {
+  const item = html("button", label);
+  item.className = classes;
+  item.type = "button";
+  item.addEventListener("click", action);
+  return item;
+}
+
+function renderFields() {
+  byId("editor-fields").replaceChildren(...groups.map(([title, labels]) => {
+    const section = html("details");
+    section.className = "card editor-section";
+    section.append(html("summary", title));
+    const grid = html("div");
+    grid.className = "editor-grid";
+    for (const [key, label] of Object.entries(labels)) {
+      const value = draft.fields[key];
+      const update = next => { if (next) draft.fields[key] = next; else delete draft.fields[key]; };
+      if (key === "logo" || key === "banner") {
+        grid.append(uploadField(label, value, true, update));
+      } else {
+        const component = field(label, { value: value ?? "", type: longFields.has(key) ? "textarea" : "text", onInput: update });
+        if (key.endsWith("_color")) component.querySelector("input").placeholder = "#352991";
+        grid.append(component);
+      }
+    }
+    section.append(grid);
+    return section;
+  }));
+}
+
+function renderEntries() {
+  byId("editor-entries").replaceChildren(...draft.entries.map((entry, index) => {
+    const card = html("details");
+    card.className = "editor-entry";
+    card.open = !entry.title;
+    const heading = html("summary", entry.title || "Novo item");
+    const grid = html("div");
+    grid.className = "editor-grid";
+    const update = (key, value) => { if (value) entry[key] = value; else delete entry[key]; };
+    const inputs = [
+      ["kind", "Tipo", 40, kinds], ["title", "Título", 160], ["body", "Texto", 8000],
+      ["url", "Link HTTPS ou âncora", 1000], ["alt", "Descrição da mídia", 280],
+    ];
+    for (const [key, label, max, options] of inputs) {
+      grid.append(field(label, {
+        value: entry[key], type: key === "body" ? "textarea" : "text", options, max,
+        onInput: value => {
+          update(key, value);
+          if (key === "title") heading.textContent = value || "Novo item";
+        },
+      }));
+    }
+    grid.append(uploadField("Foto ou vídeo", entry.media, false, value => update("media", value)));
+    card.append(heading, grid, button("Excluir item do rascunho", () => {
+      draft.entries.splice(index, 1);
+      dirty = true;
+      renderEntries();
+      show("Item removido do rascunho. Publique para atualizar o site.");
+    }));
+    return card;
+  }));
+}
+
+byId("editor-add").addEventListener("click", () => {
+  if (draft.entries.length >= 60) return show("Este site comporta até 60 itens por revisão.", true);
+  draft.entries.unshift({ id: crypto.randomUUID(), kind: "news", title: "" });
+  dirty = true;
+  renderEntries();
+  byId("editor-entries").querySelector("input")?.focus();
+});
+
+function renderHistory(items, active) {
+  byId("editor-history").replaceChildren(...items.map(item => {
+    const row = html("div");
+    row.className = "editor-history-row";
+    const date = new Date(item.effective_at ?? item.created_at);
+    const state = item.withdrawn_at ? "Retirada" : item.id === active ? "No ar"
+      : !item.effective_at ? "Rascunho" : date > new Date() ? "Agendada" : "Publicada";
+    row.append(html("p", state + " · " + date.toLocaleString("pt-BR")));
+    row.append(button("Restaurar para rascunho", () => {
+      if (dirty && !confirm("Substituir as alterações locais por esta revisão?")) return;
+      act(() => manage("restore", { p_revision: item.id }), "Revisão restaurada como rascunho.");
+    }));
+    if (item.effective_at && !item.withdrawn_at) {
+      row.append(button("Retirar publicação", () => {
+        if (confirm("Retirar esta revisão publicada ou agendada?")) {
+          act(() => manage("withdraw", { p_revision: item.id }), "Revisão retirada.");
+        }
+      }));
+    }
+    return row;
+  }));
+}
+
+async function manage(action, extra = {}) {
+  const requestBody = { p_action: action, ...extra };
+  if (action !== "read") requestBody.p_base = revision;
+  const record = await request("/rest/v1/rpc/leva_site_manage", requestBody);
+  revision = record.base;
+  draft = record.draft;
+  dirty = false;
+  renderFields();
+  renderEntries();
+  renderHistory(record.history, record.active);
+}
+
+const confirmations = {
+  save: "Rascunho salvo.",
+  publish: "Revisão publicada no site.",
+  schedule: "Publicação agendada.",
+};
+editor.addEventListener("submit", event => event.preventDefault());
+for (const control of editor.querySelectorAll("[data-save]")) {
+  control.addEventListener("click", () => {
+    const action = control.dataset.save;
+    if (!editor.reportValidity()) return;
+    if (draft.entries.some(entry => !entry.title?.trim() || (entry.kind === "menu" && !entry.url))) {
+      return show("Informe o título de cada item e o link de cada menu.", true);
+    }
+    const data = { p_manifest: draft };
+    if (action === "schedule") {
+      const date = new Date(byId("editor-date").value);
+      if (!Number.isFinite(date.valueOf()) || date <= new Date()) return show("Escolha uma data e hora futuras.", true);
+      data.p_effective_at = date.toISOString();
+    }
+    act(() => manage(action, data), confirmations[action]);
+  });
+}
