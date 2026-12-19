@@ -17,6 +17,7 @@
   <link rel="icon" href="leva-mim-passageiro.png" type="image/png">
   <link rel="stylesheet" href="site.css">
   <script defer src="downloads.js"></script>
+  <script defer src="site-content.js"></script>
 </head>
 <body>
   <a href="#conteudo" class="skip">Ir para o conteúdo</a>
@@ -44,11 +45,12 @@
           </div>
         </div>
         <div class="hero-apps" aria-label="Identidade dos aplicativos LEVA-MIM">
-          <img src="leva-mim-passageiro.png" width="192" height="192" alt="Logotipo oficial do LEVA-MIM Passageiro">
+          <img src="leva-mim-passageiro.png" width="192" height="192" alt="Logotipo oficial do LEVA-MIM Passageiro" data-site-logo>
           <img src="leva-mim-motorista.png" width="192" height="192" alt="Logotipo oficial do LEVA-MIM Motorista">
         </div>
       </div>
     </section>
+    <div class="wrap site-banner" id="site-banner" hidden></div>
 
     <section class="wrap section" id="downloads" aria-labelledby="downloads-title">
       <h2 id="downloads-title">Aplicativos oficiais</h2>
@@ -127,6 +129,11 @@
       </ul>
     </section>
 
+    <section class="wrap section" id="publicacoes" aria-labelledby="publicacoes-title" hidden>
+      <h2 id="publicacoes-title">Notícias e comunicados</h2>
+      <div class="two-columns" id="publicacoes-lista"></div>
+    </section>
+
     <section class="wrap section" id="documentos" aria-labelledby="documentos-title">
       <h2 id="documentos-title">Documentos e segurança</h2>
       <ul class="contact-links">
@@ -137,13 +144,14 @@
         <li><a href="documentos.html#seguranca">Segurança</a></li>
         <li><a href="documentos.html#empresa">Informações empresariais</a></li>
       </ul>
+      <ul class="contact-links" id="documentos-extras" hidden></ul>
     </section>
   </main>
 
   <footer class="footer">
     <div class="wrap footer-content">
       <div><a href="./" class="wordmark">LEVA-<span>MIM</span></a><p>LEVA-MIM INOVA SIMPLES (I.S.) · CNPJ 70.307.331/0001-54</p></div>
-      <div><a id="privacidade" href="documentos.html#privacidade">Privacidade</a> · <a id="termos" href="documentos.html#passageiro">Termos de uso</a> · <a href="#contato">Contato</a></div>
+      <div><a id="privacidade" href="documentos.html#privacidade">Privacidade</a> · <a id="termos" href="documentos.html#passageiro">Termos de uso</a> · <a href="#contato">Contato</a><ul class="contact-links" id="site-social" hidden></ul></div>
     </div>
   </footer>
 </body>

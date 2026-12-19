@@ -69,6 +69,16 @@ p { margin: .65rem 0 0; max-width: 65ch; }
 .footer p { font-size: .85rem; }
 .document-section { padding-block: 1.25rem; border-top: 1px solid var(--line); }
 .document-section h2 { font-size: 1.45rem; }
+.site-banner { padding-top: 1.5rem; }
+.site-banner img { width: 100%; max-height: 420px; object-fit: contain; border-radius: .95rem; }
+.site-post-media { width: 100%; max-height: 350px; margin-top: .9rem; border-radius: .65rem; object-fit: contain; }
+.site-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.site-badge { display: block; color: var(--muted); font-size: .85rem; margin-bottom: .6rem; }
+.site-card-link { display: inline-block; margin-top: .7rem; }
+.button-gold { color: var(--accent-ink, var(--ink)); }
+.app-button, .app-button:disabled { color: var(--app-ink, white); }
+.app-passenger { --app-ink: var(--passenger-ink, white); --app-color: var(--passenger, var(--purple)); }
+.app-driver, .driver-section { --app-ink: var(--driver-ink, white); --app-color: var(--driver, var(--blue)); }
 
 @media (max-width: 850px) {
   .app-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
