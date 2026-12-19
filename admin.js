@@ -130,7 +130,7 @@ async function act(action, message) {
       } else if (error.path.startsWith("/auth/v1/otp")) {
         const message = error.code === 429
           ? "O envio está temporariamente limitado. Aguarde antes de pedir outro link."
-          : error.reason === "user_not_found" || error.reason === "signup_disabled"
+          : ["otp_disabled", "user_not_found", "signup_disabled"].includes(error.reason)
             ? "Use o mesmo e-mail cadastrado no ADMIN PRO."
             : "O Supabase recusou o envio do link (HTTP " + error.code + ").";
         show(message, true);
@@ -498,4 +498,9 @@ for (const control of editor.querySelectorAll("[data-save]")) {
   });
 }
 
-resumeEmailLink();
+if (location.origin === "https://chamaichamouchegou-blip.github.io") {
+  setStage("redirect");
+  location.replace(authReturn);
+} else {
+  resumeEmailLink();
+}
