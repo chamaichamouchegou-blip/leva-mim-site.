@@ -26,7 +26,7 @@
     </form>
     <form class="card editor-access" id="editor-link" hidden>
       <h2>Link de acesso</h2>
-      <p>Abra o link recebido no e-mail e copie o endereço da página de retorno. Mantenha esta aba aberta.</p>
+      <p>Abra o link recebido no mesmo navegador para continuar no editor. Se o e-mail trouxer um código, você também pode digitá-lo abaixo.</p>
       <label for="editor-link-value">Endereço de retorno ou código do e-mail</label>
       <input id="editor-link-value" type="password" autocomplete="off" required>
       <button type="submit" class="button editor-button">Confirmar o acesso</button>
@@ -34,6 +34,10 @@
     </form>
     <form class="card editor-access" id="editor-mfa" hidden>
       <h2>Confirme o autenticador</h2>
+      <div id="editor-factor-row" hidden>
+        <label for="editor-factor">Autenticador cadastrado</label>
+        <select id="editor-factor"></select>
+      </div>
       <label for="editor-code">Código de seis dígitos</label>
       <input id="editor-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
       <button type="submit" class="button editor-button">Acessar editor</button>

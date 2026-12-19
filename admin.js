@@ -45,9 +45,11 @@ const longFields = new Set([
   "drivers_text", "privacy", "passenger_terms", "driver_terms", "cancellation", "safety",
 ]);
 let session;
-let factor;
+let factors = [];
 let emailFlow;
-const authReturn = "https://leva-mim-acesso.chamaichamouchegou.workers.dev/auth/retorno";
+const authReturn = "https://leva-mim-download.chamaichamouchegou.workers.dev/admin.html";
+const flowKey = "leva-mim.editor.email-flow";
+const flowLifetime = 15 * 60 * 1000;
 let revision;
 let draft;
 let busy = false;
@@ -59,10 +61,11 @@ const html = (tag, value) => {
 };
 
 class HttpError extends Error {
-  constructor(code, path, details) {
+  constructor(code, path, details, reason) {
     super(details || "A solicitação não foi concluída.");
     this.code = code;
     this.path = path;
+    this.reason = reason;
   }
 }
 
@@ -79,7 +82,7 @@ async function request(path, data, { binary = false } = {}) {
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
     const message = path.startsWith("/rest/") && ["40001", "22023"].includes(detail.code) ? detail.message : "";
-    throw new HttpError(response.status, path, message);
+    throw new HttpError(response.status, path, message, detail.error_code ?? detail.code);
   }
   return response.json();
 }
@@ -98,8 +101,8 @@ function setStage(stage) {
 
 function logout() {
   session = null;
-  factor = null;
-  emailFlow = null;
+  factors = [];
+  clearEmailFlow();
   byId("editor-link-value").value = "";
   revision = null;
   draft = null;
@@ -124,6 +127,15 @@ async function act(action, message) {
       if (error.path.includes("grant_type=password")) {
         logout();
         show("Não foi possível entrar. Confira o e-mail e a senha.", true);
+      } else if (error.path.startsWith("/auth/v1/otp")) {
+        const message = error.code === 429
+          ? "O envio está temporariamente limitado. Aguarde antes de pedir outro link."
+          : error.reason === "user_not_found" || error.reason === "signup_disabled"
+            ? "Use o mesmo e-mail cadastrado no ADMIN PRO."
+            : "O Supabase recusou o envio do link (HTTP " + error.code + ").";
+        show(message, true);
+      } else if (error.reason === "otp_expired" || error.reason === "flow_state_expired") {
+        show("O link expirou. Volte e solicite um novo.", true);
       } else if (error.path.includes("/factors/")) {
         show("Não foi possível confirmar o código. Confira o autenticador e tente novamente.", true);
       } else if ([401, 403].includes(error.code)) {
@@ -155,17 +167,37 @@ login.addEventListener("submit", event => {
 
 async function prepareMfa() {
   const user = await request("/auth/v1/user");
-  factor = user.factors?.find(item => item.factor_type === "totp" && item.status === "verified")?.id;
-  if (!factor || !/^[a-f0-9-]{36}$/i.test(factor)) {
+  factors = (user.factors ?? []).filter(item =>
+    item.factor_type === "totp" && item.status === "verified" && /^[a-f0-9-]{36}$/i.test(item.id));
+  if (!factors.length) {
     logout();
     throw new Error("A conta precisa de um autenticador TOTP já cadastrado no ADMIN PRO.");
   }
+  const choice = byId("editor-factor");
+  choice.replaceChildren(...factors.map((item, index) =>
+    new Option(item.friendly_name || "Autenticador " + (index + 1), item.id)));
+  byId("editor-factor-row").hidden = factors.length < 2;
   setStage("mfa");
   byId("editor-code").focus();
 }
 
 function base64Url(bytes) {
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+function clearEmailFlow() {
+  emailFlow = null;
+  localStorage.removeItem(flowKey);
+}
+
+async function exchangeCode(code, verifier) {
+  const verified = await request("/auth/v1/token?grant_type=pkce", {
+    auth_code: code, code_verifier: verifier,
+  });
+  session = verified.access_token;
+  if (typeof session !== "string" || !session) throw new Error("O Supabase não retornou uma sessão.");
+  clearEmailFlow();
+  await prepareMfa();
 }
 
 byId("editor-email-link").addEventListener("click", () => {
@@ -175,14 +207,20 @@ byId("editor-email-link").addEventListener("click", () => {
     const email = emailInput.value.trim();
     const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-    await request("/auth/v1/otp?redirect_to=" + encodeURIComponent(authReturn), {
-      email, create_user: false, code_challenge: base64Url(new Uint8Array(digest)), code_challenge_method: "s256",
-    });
+    localStorage.setItem(flowKey, JSON.stringify({ verifier, expiresAt: Date.now() + flowLifetime }));
+    try {
+      await request("/auth/v1/otp?redirect_to=" + encodeURIComponent(authReturn), {
+        email, create_user: false, code_challenge: base64Url(new Uint8Array(digest)), code_challenge_method: "s256",
+      });
+    } catch (error) {
+      clearEmailFlow();
+      throw error;
+    }
     emailFlow = { email, verifier };
     byId("editor-password").value = "";
     setStage("link");
     byId("editor-link-value").focus();
-  }, "Confira o e-mail e use o link mais recente.");
+  }, "Pedido aceito pelo Supabase. Abra o link mais recente no mesmo navegador.");
 });
 
 linkForm.addEventListener("submit", event => {
@@ -191,30 +229,41 @@ linkForm.addEventListener("submit", event => {
   const value = byId("editor-link-value").value.trim();
   byId("editor-link-value").value = "";
   act(async () => {
+    const flow = emailFlow;
     if (/^\d{6}$/.test(value)) {
-      const verified = await request("/auth/v1/verify", { email: emailFlow.email, token: value, type: "email" });
+      const verified = await request("/auth/v1/verify", { email: flow.email, token: value, type: "email" });
       session = verified.access_token;
-    } else {
-      let url;
-      try { url = new URL(value); } catch { throw new Error("Cole o endereço completo da página de retorno."); }
-      if (url.origin + url.pathname !== authReturn || url.username || url.password) {
-        throw new Error("O endereço de retorno deve ser o oficial do LEVA-MIM.");
-      }
-      const code = url.searchParams.get("code");
-      if (code) {
-        const verified = await request("/auth/v1/token?grant_type=pkce", {
-          auth_code: code, code_verifier: emailFlow.verifier,
-        });
-        session = verified.access_token;
-      } else {
-        session = new URLSearchParams(url.hash.slice(1)).get("access_token");
-      }
+      if (typeof session !== "string" || !session) throw new Error("O Supabase não retornou uma sessão.");
+      clearEmailFlow();
+      await prepareMfa();
+      return;
     }
-    if (typeof session !== "string" || !session) throw new Error("O link não retornou a sessão. Solicite outro.");
-    emailFlow = null;
-    await prepareMfa();
+    let url;
+    try { url = new URL(value); } catch { throw new Error("Cole o endereço completo da página de retorno."); }
+    if (url.origin + url.pathname !== authReturn || url.username || url.password) {
+      throw new Error("Use o endereço da página administrativa oficial do LEVA-MIM.");
+    }
+    const code = url.searchParams.get("code");
+    if (!code) throw new Error("Esse retorno não contém o código de acesso. Solicite outro link.");
+    await exchangeCode(code, flow.verifier);
   }, "Digite o código atual do autenticador.");
 });
+
+function resumeEmailLink() {
+  const returned = new URL(window.location.href);
+  const code = returned.searchParams.get("code");
+  const error = returned.searchParams.get("error_code") ?? returned.searchParams.get("error");
+  if (!code && !error) return;
+  window.history.replaceState(null, "", returned.pathname);
+  let flow;
+  try { flow = JSON.parse(localStorage.getItem(flowKey)); } catch { clearEmailFlow(); }
+  if (error || !flow || !/^[A-Za-z0-9_-]{43}$/.test(flow.verifier) || flow.expiresAt <= Date.now()) {
+    clearEmailFlow();
+    show("Solicite um novo link e abra-o no mesmo navegador usado para pedi-lo.", true);
+    return;
+  }
+  act(() => exchangeCode(code, flow.verifier), "Digite o código atual do autenticador.");
+}
 
 byId("editor-link-cancel").addEventListener("click", () => { logout(); show(""); });
 
@@ -224,9 +273,16 @@ mfa.addEventListener("submit", event => {
   const code = byId("editor-code").value;
   byId("editor-code").value = "";
   act(async () => {
+    const factor = byId("editor-factor").value;
+    if (!factors.some(item => item.id === factor)) throw new Error("Escolha um autenticador válido.");
     const path = "/auth/v1/factors/" + factor;
     const { id } = await request(path + "/challenge", {});
     session = (await request(path + "/verify", { challenge_id: id, code })).access_token;
+    const canManage = await request("/rest/v1/rpc/leva_site_can_manage", {});
+    if (canManage !== true) {
+      logout();
+      throw new Error("Esta conta não tem permissão para editar o site.");
+    }
     await manage("read");
     setStage("panel");
   }, "Editor administrativo aberto.");
@@ -441,3 +497,5 @@ for (const control of editor.querySelectorAll("[data-save]")) {
     act(() => manage(action, data), confirmations[action]);
   });
 }
+
+resumeEmailLink();
