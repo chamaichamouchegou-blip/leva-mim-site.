@@ -82,7 +82,7 @@
   }
 
   function shareLinks(entry) {
-    const url = new URL("https://leva-mim-download.chamaichamouchegou.workers.dev/");
+    const url = new URL("https://levamimoficial.pages.dev/");
     url.hash = "publicacao-" + entry.id;
     const controls = element("div", null, "site-share");
     const whatsapp = new URL("https://wa.me/");
