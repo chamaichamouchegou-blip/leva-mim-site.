@@ -1,156 +1,53 @@
 (() => {
-  const field = document.getElementById("coverage-search");
-  const stateField = document.getElementById("coverage-state");
-  const status = document.getElementById("coverage-status");
-  const list = document.getElementById("coverage-cities");
-  const states = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
-  const stateLabels = new Map(Object.entries({
-    AC: "Acre", AL: "Alagoas", AP: "Amapá", AM: "Amazonas", BA: "Bahia", CE: "Ceará",
-    DF: "Distrito Federal", ES: "Espírito Santo", GO: "Goiás", MA: "Maranhão",
-    MT: "Mato Grosso", MS: "Mato Grosso do Sul", MG: "Minas Gerais", PA: "Pará",
-    PB: "Paraíba", PR: "Paraná", PE: "Pernambuco", PI: "Piauí", RJ: "Rio de Janeiro",
-    RN: "Rio Grande do Norte", RS: "Rio Grande do Sul", RO: "Rondônia", RR: "Roraima",
-    SC: "Santa Catarina", SP: "São Paulo", SE: "Sergipe", TO: "Tocantins",
-  }));
-  const serviceNames = { economico: "Econômico", normal: "Normal", prioridade: "Prioridade", moto: "Moto", entrega: "Entrega" };
-  const endpoint = "https://leva-mim-download.chamaichamouchegou.workers.dev/cobertura.json";
-  const fold = value => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR");
-  const key = (name, uf) => uf + ":" + fold(name);
-  const collator = new Intl.Collator("pt-BR");
-  const groups = new Map();
-  let active = null;
-  let activeSignature;
-  let requesting = false;
-  let coverageFailed = false;
-
-  function text(tag, value, className) {
-    const node = document.createElement(tag);
-    node.textContent = value;
-    if (className) node.className = className;
-    return node;
+  const field=document.getElementById('coverage-search'), status=document.getElementById('coverage-status'), list=document.getElementById('coverage-cities');
+  if(!field||!status||!list)return;
+  const states=new Set('AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' '));
+  const serviceNames={economico:'Econômico',normal:'Normal',prioridade:'Prioridade',moto:'Moto',entrega:'Entrega'};
+  const endpoint='https://leva-mim-download.chamaichamouchegou.workers.dev/cobertura.json';
+  const fold=value=>String(value).normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('pt-BR');
+  const key=(city,uf)=>uf+':'+fold(city);
+  const collator=new Intl.Collator('pt-BR');
+  let catalog=[],active=null,signature,requesting=false,failed=false;
+  function node(tag,value,cls){const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el;}
+  function result(city,uf){
+    const categories=active?.get(key(city,uf)), el=node('article','','coverage-result');
+    el.append(node('h3',city+' — '+uf),node('p',categories?'Disponível':active?'Em breve':'Status indisponível',categories?'city-available':'city-status'));
+    const services=categories?.map(name=>serviceNames[name]).filter(Boolean).join(' · ');
+    if(services)el.append(node('p',services,'city-services'));
+    return el;
   }
-
-  function cityCard(city, uf) {
-    const categories = active?.get(key(city, uf));
-    const card = text("article", "", "card city");
-    const availability = categories ? "Disponível" : active ? "Em breve" : "Status indisponível";
-    card.append(text("h4", city), text("p", availability, categories ? "city-available" : "city-status"));
-    const services = categories?.map(value => serviceNames[value]).filter(Boolean).join(" · ");
-    if (services) card.append(text("p", services));
-    return card;
+  function render(){
+    const raw=field.value.trim();list.replaceChildren();list.hidden=true;status.hidden=true;
+    if(raw.length<2)return;
+    const terms=fold(raw).replace(/[,\-]+/g,' ').split(/\s+/).filter(Boolean);
+    const query=terms.join(' ');
+    const rows=catalog.filter(([city,uf])=>terms.every(t=>fold(city+' '+uf).includes(t)));
+    rows.sort(([a,au],[b,bu])=>Number(fold(b)===query)-Number(fold(a)===query)||Number(fold(b).startsWith(query))-Number(fold(a).startsWith(query))||Number(!!active?.has(key(b,bu)))-Number(!!active?.has(key(a,au)))||collator.compare(a,b));
+    const results=rows.slice(0,6);
+    if(results.length){list.append(...results.map(([city,uf])=>result(city,uf)));list.hidden=false;}
+    status.hidden=false;
+    status.textContent=rows.length>6?'Mostrando 6 de '+rows.length+' resultados. Continue digitando para refinar.':rows.length===1?'1 cidade encontrada.':rows.length?rows.length+' cidades encontradas.':'Nenhuma cidade encontrada.';
+    if(rows.length&&!active)status.textContent+=failed?' Não foi possível confirmar a disponibilidade ao vivo.':' Consultando disponibilidade.';
   }
-
-  function section(uf, cities, expanded) {
-    const details = text("details", "", "coverage-state");
-    const cards = text("div", "", "two-columns");
-    const showMore = text("button", "Ver mais municípios", "button coverage-more");
-    showMore.type = "button";
-    let loaded = 0;
-    const append = () => {
-      cards.append(...cities.slice(loaded, loaded + 24).map(city => cityCard(city, uf)));
-      loaded = cards.children.length;
-      showMore.hidden = loaded >= cities.length;
-    };
-    showMore.addEventListener("click", () => {
-      const next = loaded;
-      append();
-      const heading = cards.children[next]?.querySelector("h4");
-      if (heading) {
-        heading.tabIndex = -1;
-        heading.focus({ preventScroll: true });
-        heading.scrollIntoView({ block: "nearest" });
-      }
-    });
-    details.dataset.uf = uf;
-    details.append(text("summary", stateLabels.get(uf) + " · " + cities.length.toLocaleString("pt-BR")), cards, showMore);
-    details.open = expanded;
-    if (expanded) launch();
-    details.addEventListener("toggle", () => { if (details.open && loaded === 0) launch(); });
-    function launch() {
-      const sorted = cities.sort((a, b) =>
-        Number(!!active?.has(key(b, uf))) - Number(!!active?.has(key(a, uf))) || collator.compare(a, b));
-      if (sorted.length) append();
-    }
-    return details;
+  async function refresh(){
+    if(requesting||!catalog.length)return;requesting=true;
+    try{
+      const response=await fetch(endpoint,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(8000)});
+      if(!response.ok)throw Error('Cobertura indisponível');
+      const data=await response.json();
+      if(!Array.isArray(data)||!data.every(row=>typeof row.name==='string'&&states.has(row.uf)&&Array.isArray(row.categories)))throw Error('Cobertura inválida');
+      const next=JSON.stringify(data);failed=false;
+      if(next!==signature){active=new Map(data.map(row=>[key(row.name,row.uf),row.categories]));signature=next;render();}
+    }catch{if(active!==null||!failed){active=null;signature=undefined;failed=true;render();}}
+    finally{requesting=false;}
   }
-
-  function render(preserve) {
-    const open = new Set(Array.from(list.querySelectorAll("details[open]"), node => node.dataset.uf));
-    const query = fold(field.value.trim());
-    const choice = stateField.value;
-    let visible = 0;
-    const nodes = [];
-    for (const uf of states) {
-      if (choice && choice !== uf) continue;
-      const cities = groups.get(uf).filter(city => !query || fold(city).includes(query));
-      visible += cities.length;
-      if (cities.length) {
-        const expanded = preserve ? open.has(uf) : !!query || !!choice ||
-          cities.some(city => active?.has(key(city, uf)));
-        nodes.push(section(uf, cities, expanded));
-      }
-    }
-    list.replaceChildren(...nodes);
-    status.textContent = visible === 1 ? "1 município encontrado."
-      : visible ? visible.toLocaleString("pt-BR") + " municípios encontrados." : "Nenhum município encontrado.";
-    if (!active) status.textContent += coverageFailed
-      ? " A disponibilidade ao vivo não pôde ser confirmada." : " Consultando disponibilidade.";
+  async function load(){
+    try{
+      const res=await fetch('municipios.json');if(!res.ok)throw Error();const rows=await res.json();
+      if(!Array.isArray(rows)||!rows.every(row=>Array.isArray(row)&&typeof row[0]==='string'&&states.has(row[1])))throw Error();
+      catalog=rows;field.disabled=false;field.addEventListener('input',render);render();await refresh();
+      window.addEventListener('online',refresh);window.addEventListener('pageshow',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});window.setInterval(()=>{if(!document.hidden)refresh();},60000);
+    }catch{status.hidden=false;status.textContent='Não foi possível carregar a busca de cidades. Recarregue a página.';}
   }
-
-  async function refresh() {
-    if (requesting || !groups.size) return;
-    requesting = true;
-    try {
-      const response = await fetch(endpoint, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8000) });
-      if (!response.ok) throw new Error("Cobertura indisponível.");
-      const data = await response.json();
-      if (!Array.isArray(data) || !data.every(row =>
-        typeof row.name === "string" && stateLabels.has(row.uf) && Array.isArray(row.categories))) {
-        throw new Error("Cobertura inválida.");
-      }
-      coverageFailed = false;
-      const signature = JSON.stringify(data);
-      if (signature !== activeSignature) {
-        const hadData = active !== null;
-        active = new Map(data.map(row => [key(row.name, row.uf), row.categories]));
-        activeSignature = signature;
-        render(hadData);
-      }
-    } catch {
-      if (active !== null || !coverageFailed) {
-        coverageFailed = true;
-        active = null;
-        activeSignature = undefined;
-        render(true);
-      }
-    } finally {
-      requesting = false;
-    }
-  }
-
-  async function load() {
-    try {
-      const response = await fetch("municipios.json");
-      if (!response.ok) throw new Error("Catálogo indisponível.");
-      const catalog = await response.json();
-      for (const uf of states) groups.set(uf, []);
-      for (const [city, uf] of catalog) groups.get(uf).push(city);
-      for (const [uf, label] of [...stateLabels].sort((a, b) => collator.compare(a[1], b[1]))) {
-        stateField.add(new Option(label, uf));
-      }
-      document.getElementById("coverage-filters").hidden = false;
-      field.addEventListener("input", () => render(false));
-      stateField.addEventListener("change", () => render(false));
-      render(false);
-      await refresh();
-      window.addEventListener("online", refresh);
-      window.addEventListener("pageshow", refresh);
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-      window.setInterval(() => { if (!document.hidden) refresh(); }, 60000);
-    } catch {
-      status.textContent = "Não foi possível carregar o catálogo. Recarregue a página para tentar novamente.";
-    }
-  }
-
   load();
 })();

@@ -22,6 +22,8 @@
   <script defer src="historia.js"></script>
   <link rel="stylesheet" href="historia.css">
   <link rel="stylesheet" href="monetizacao.css">
+  <link rel="stylesheet" href="banner-pesquisa.css">
+  <link rel="preload" as="image" href="banner-leva-mim.webp" type="image/webp">
   <script defer src="adsense-config.js"></script>
   <script defer src="adsense.js"></script>
 </head>
@@ -45,17 +47,18 @@
   <main id="conteudo">
     <section class="hero" aria-labelledby="apresentacao">
       <div class="wrap hero-grid">
-        <div>
-          <h1 id="apresentacao">Mobilidade urbana brasileira</h1>
-          <p>O LEVA-MIM conecta passageiros e motoristas parceiros para deslocamentos nas cidades com cobertura comercial.</p>
+        <div class="hero-copy">
+          <h1 id="apresentacao">LEVA-<span>MIM</span></h1>
+          <p class="hero-slogan">Você pede, a gente leva!</p>
+          <p class="hero-description">Mobilidade urbana brasileira. Conectamos passageiros e motoristas parceiros nas cidades com cobertura comercial.</p>
           <div class="hero-actions">
             <a class="button button-gold" href="#downloads">Acessar aplicativos</a>
-            <a class="button button-outline" href="#cobertura">Ver cidades atendidas</a>
+            <a class="button button-outline" href="#cobertura">Consultar minha cidade</a>
           </div>
-        </div>
-        <div class="hero-apps" aria-label="Identidade dos aplicativos LEVA-MIM">
-          <img src="leva-mim-passageiro.png" width="192" height="192" alt="Logotipo oficial do LEVA-MIM Passageiro" data-site-logo>
-          <img src="leva-mim-motorista.png" width="192" height="192" alt="Logotipo oficial do LEVA-MIM Motorista">
+          <div class="hero-apps" aria-label="Aplicativos LEVA-MIM">
+            <img src="leva-mim-passageiro.png" width="80" height="80" alt="LEVA-MIM Passageiro" data-site-logo>
+            <img src="leva-mim-motorista.png" width="80" height="80" alt="LEVA-MIM Motorista">
+          </div>
         </div>
       </div>
     </section>
@@ -96,18 +99,13 @@
 
     <section class="section coverage" id="cobertura" aria-labelledby="cobertura-title">
       <div class="wrap">
-        <h2 id="cobertura-title">Municípios do Brasil</h2>
-        <p>Consulte os municípios disponíveis e acompanhe a expansão.</p>
-        <div class="coverage-filters" id="coverage-filters" hidden>
-          <label for="coverage-search">Pesquisar município
-            <input id="coverage-search" type="search" placeholder="Ex. Gravatal">
-          </label>
-          <label for="coverage-state">Estado
-            <select id="coverage-state"><option value="">Todos os estados</option></select>
-          </label>
+        <h2 id="cobertura-title">Consulte sua cidade</h2>
+        <div class="coverage-filters" id="coverage-filters">
+          <label for="coverage-search" class="search-label">Pesquisar cidade</label>
+          <div class="city-search-field"><input id="coverage-search" type="search" autocomplete="off" placeholder="Digite o nome da cidade (ex.: Criciúma)" aria-controls="coverage-cities" disabled><span class="search-icon" aria-hidden="true"></span></div>
         </div>
-        <p id="coverage-status" role="status">Carregando o catálogo de municípios…</p>
-        <div id="coverage-cities"></div>
+        <p id="coverage-status" role="status" hidden></p>
+        <div id="coverage-cities" hidden></div>
       </div>
     </section>
 
@@ -116,7 +114,7 @@
       <div class="two-columns">
         <article class="card">
           <h3>Corridas e agendamento</h3>
-          <p>Consulte as categorias de corrida na lista de cidades. As opções de agendamento e pagamento aparecem no aplicativo de acordo com a viagem.</p>
+          <p>Consulte as categorias de corrida pesquisando sua cidade. As opções de agendamento e pagamento aparecem no aplicativo de acordo com a viagem.</p>
         </article>
         <article class="card">
           <h3>Programas e outros serviços</h3>
