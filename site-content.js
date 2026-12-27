@@ -123,7 +123,7 @@
   function apply({ fields = {}, entries = [] }) {
     for (const [key, selector] of Object.entries(textFields)) {
       if (fields[key]) {
-        const value = key === "company" && /70\.307\.331\/0001-54|70307331000154/.test(fields[key])
+        const value = key === "company" && typeof fields[key] === "string" && fields[key].replace(/[\s./-]/g, "").includes("70307331000154")
           ? "LEVA MIM TECNOLOGIA E MOBILIDADE INOVA SIMPLES (I.S.) · CNPJ 70.899.833/0001-11"
           : fields[key];
         document.querySelectorAll(selector).forEach((node) => { node.textContent = value; });
@@ -155,7 +155,9 @@
     if (/^[^\s@?]+@[^\s@?]+\.[^\s@?]+$/.test(fields.email ?? "")) {
       for (const item of document.querySelectorAll('a[href^="mailto:"]')) {
         const query = new URL(item.href).search;
-        const institutionalEmail = fields.email.toLowerCase() === "chamaichamouchegou@gmail.com" ? "levamimoficial@gmail.com" : fields.email;
+        const configuredEmail = fields.email.toLowerCase();
+        const institutionalEmail = ["chamaichamouchegou@gmail.com", "leva-mim-oficial@gmail.com", "levamimoficial@gmail.com"].includes(configuredEmail)
+          ? "levamimoficial@gmail.com" : fields.email;
         item.href = "mailto:" + institutionalEmail + query;
       }
     }
