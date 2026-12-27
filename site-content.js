@@ -122,7 +122,12 @@
 
   function apply({ fields = {}, entries = [] }) {
     for (const [key, selector] of Object.entries(textFields)) {
-      if (fields[key]) document.querySelectorAll(selector).forEach((node) => { node.textContent = fields[key]; });
+      if (fields[key]) {
+        const value = key === "company" && /70\.307\.331\/0001-54|70307331000154/.test(fields[key])
+          ? "LEVA MIM TECNOLOGIA E MOBILIDADE INOVA SIMPLES (I.S.) · CNPJ 70.899.833/0001-11"
+          : fields[key];
+        document.querySelectorAll(selector).forEach((node) => { node.textContent = value; });
+      }
     }
     if (fields.title) document.title = fields.title;
     if (fields.description) document.querySelector('meta[name="description"]')?.setAttribute("content", fields.description);
