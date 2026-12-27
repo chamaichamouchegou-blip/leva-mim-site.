@@ -150,7 +150,8 @@
     if (/^[^\s@?]+@[^\s@?]+\.[^\s@?]+$/.test(fields.email ?? "")) {
       for (const item of document.querySelectorAll('a[href^="mailto:"]')) {
         const query = new URL(item.href).search;
-        item.href = "mailto:" + fields.email + query;
+        const institutionalEmail = fields.email.toLowerCase() === "chamaichamouchegou@gmail.com" ? "levamimoficial@gmail.com" : fields.email;
+        item.href = "mailto:" + institutionalEmail + query;
       }
     }
     const social = document.getElementById("site-social");
